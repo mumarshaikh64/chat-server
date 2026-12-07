@@ -13,6 +13,7 @@ const userRoutes = require('./routes/userRoutes');
 const chatRoutes = require('./routes/chatRoutes');
 const messageRoutes = require('./routes/messageRoutes');
 const uploadRoutes = require('./routes/uploadRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 const setupSocket = require('./sockets/socketHandler');
 
 const app = express();
@@ -26,10 +27,15 @@ const io = new Server(server, {
 });
 
 setupSocket(io);
+app.set('io', io);
 
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || '*' }));
 app.use(express.json());
 app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));
+
+app.get('/admin', (_req, res) => {
+  res.sendFile(path.resolve(process.cwd(), 'public', 'admin.html'));
+});
 
 app.get('/health', (_req, res) => {
   res.json({ ok: true });
@@ -40,6 +46,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/chats', chatRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/upload', uploadRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Global error handler (including multer upload errors)
 app.use((err, _req, res, _next) => {

@@ -43,6 +43,11 @@ const ChatModel = {
     db.prepare('UPDATE chats SET updated_at = ? WHERE id = ?').run(now, chatId);
   },
 
+  deleteById(chatId) {
+    const result = db.prepare('DELETE FROM chats WHERE id = ?').run(chatId);
+    return result.changes > 0;
+  },
+
   /**
    * Returns all chats for a user along with the peer user's info and last message.
    */

@@ -53,6 +53,33 @@ const UserModel = {
     db.prepare('UPDATE users SET last_seen = ? WHERE id = ?').run(now, userId);
     return now;
   },
+
+  getAllWithStats() {
+    return db
+      .prepare(`
+        SELECT
+          u.id,
+          u.username,
+          u.display_name,
+          u.last_seen,
+          u.created_at,
+          (SELECT COUNT(*) FROM chats c WHERE c.user1_id = u.id OR c.user2_id = u.id) AS chat_count,
+          (SELECT COUNT(*) FROM messages m WHERE m.sender_id = u.id) AS message_count
+        FROM users u
+        ORDER BY u.created_at DESC
+      `)
+      .all()
+      .map((r) => ({
+        ...sanitizeUser(r),
+        chatCount: r.chat_count || 0,
+        messageCount: r.message_count || 0,
+      }));
+  },
+
+  deleteById(id) {
+    const result = db.prepare('DELETE FROM users WHERE id = ?').run(id);
+    return result.changes > 0;
+  },
 };
 
 module.exports = UserModel;
