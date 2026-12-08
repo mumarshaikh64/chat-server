@@ -34,6 +34,7 @@ app.set('io', io);
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || '*' }));
 app.use(express.json());
 app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));
+app.use(express.static(path.resolve(process.cwd(), 'public')));
 
 app.get('/admin', (_req, res) => {
   res.sendFile(path.resolve(process.cwd(), 'public', 'admin.html'));
