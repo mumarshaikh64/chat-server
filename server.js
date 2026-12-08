@@ -24,6 +24,8 @@ const io = new Server(server, {
     origin: process.env.CLIENT_ORIGIN || '*',
     methods: ['GET', 'POST'],
   },
+  pingInterval: 10000,
+  pingTimeout: 20000,
 });
 
 setupSocket(io);
