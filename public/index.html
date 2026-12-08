@@ -224,10 +224,21 @@
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   let audioCtx = null;
 
-  function playChime() {
+  function unlockAudio() {
     try {
       if (!audioCtx) audioCtx = new AudioCtx();
       if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (_) {}
+  }
+
+  ['click', 'touchstart', 'keydown'].forEach(evt => {
+    document.addEventListener(evt, unlockAudio, { passive: true });
+  });
+
+  function playChime() {
+    try {
+      unlockAudio();
+      if (!audioCtx) return;
       const now = audioCtx.currentTime;
       [587.33, 880].forEach((freq, i) => {
         const osc = audioCtx.createOscillator();
@@ -254,9 +265,35 @@
     if (ringtoneInt) { clearInterval(ringtoneInt); ringtoneInt = null; }
   }
 
-  function requestNotifPermission() {
-    if ('Notification' in window && Notification.permission !== 'granted') {
-      Notification.requestPermission();
+  async function registerWebPush() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    try {
+      const reg = await navigator.serviceWorker.register('/sw.js');
+      if (Notification.permission !== 'granted') return;
+      const { publicKey } = await api('/api/push/vapid-public-key');
+      if (!publicKey) return;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        const padding = '='.repeat((4 - (publicKey.length % 4)) % 4);
+        const base64 = (publicKey + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const raw = atob(base64);
+        const keyBytes = Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: keyBytes,
+        });
+      }
+      await api('/api/push/subscribe', {
+        method: 'POST',
+        body: JSON.stringify({ subscription: sub }),
+      });
+    } catch (_) {}
+  }
+
+  async function requestNotifPermission() {
+    if ('Notification' in window) {
+      await Notification.requestPermission();
+      await registerWebPush();
     }
     playChime();
     showToast('Notifications & sound enabled');
@@ -265,8 +302,8 @@
   function showNotification(title, body) {
     playChime();
     showToast(`${title}: ${body}`);
-    if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
-      new Notification(title, { body });
+    if ('Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
+      try { new Notification(title, { body }); } catch (_) {}
     }
   }
 
@@ -336,6 +373,10 @@
   }
 
   async function enterApp() {
+    if ('Notification' in window && Notification.permission === 'default') {
+      try { await Notification.requestPermission(); } catch (_) {}
+    }
+    registerWebPush();
     document.getElementById('authScreen').classList.add('hidden');
     document.getElementById('appScreen').classList.remove('hidden');
     document.getElementById('myDisplayName').textContent = currentUser.displayName;
@@ -374,7 +415,7 @@
         if (isIncoming) socket.emit('message_seen', { chatId: msg.chatId, senderId: msg.sender });
       }
 
-      if (isIncoming && (activeChatId !== msg.chatId || document.hidden)) {
+      if (isIncoming && (activeChatId !== msg.chatId || document.hidden || !document.hasFocus())) {
         const senderName = chat ? chat.peer.displayName : 'New message';
         const preview = msg.type === 'text' ? msg.text : (msg.type === 'image' ? '📷 Photo' : '🎤 Voice message');
         showNotification(senderName, preview);

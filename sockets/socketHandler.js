@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const UserModel = require('../models/userModel');
 const ChatModel = require('../models/chatModel');
 const MessageModel = require('../models/messageModel');
+const pushService = require('../services/pushService');
 const {
   activeCalls,
   addUserSocket,
@@ -88,6 +89,17 @@ function setupSocket(io) {
           MessageModel.updateStatus(message.id, 'delivered');
           emitToUser(io, userId, 'message_delivered', {
             messageId: message.id,
+            chatId,
+          });
+        } else {
+          // Receiver is offline (e.g. web tab closed) -> send Web Push
+          const senderUser = UserModel.findById(userId);
+          const preview = type === 'text'
+            ? (text || '')
+            : (type === 'image' ? '📷 Photo' : '🎤 Voice message');
+          pushService.sendPushToUser(receiverId, {
+            title: senderUser ? senderUser.displayName : 'New Message',
+            body: preview,
             chatId,
           });
         }
